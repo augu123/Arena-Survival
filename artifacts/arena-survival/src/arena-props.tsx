@@ -61,15 +61,19 @@ function FittedModel({ url, ...props }: FitProps & GroupProps & { url: string })
 
 /**
  * Props built in code instead of loaded from a GLB (see src/procedural/).
- * Off by default: add ?proc=crate (comma-separated names, or ?proc=all) to
- * the URL to swap them in, so a procedural version can be compared with the
- * GLB before it replaces it.
+ * A prop listed in PROCEDURAL_DEFAULT uses its code version unless the URL says
+ * otherwise: ?proc=none brings every GLB back, ?proc=crate,barrel (or ?proc=all)
+ * picks the list by hand, so a new procedural prop can be compared with its GLB
+ * before it becomes the default.
  */
 const PROCEDURAL: Partial<Record<PropName, (options: { seed: number }) => THREE.Object3D>> = {
   crate: createCrate,
 };
 const PROCEDURAL_VARIANTS = 4;
-const procFlag = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('proc') ?? '').split(',').filter(Boolean);
+/** Approved 2026-12-12: the procedural crate replaces crate.glb. */
+const PROCEDURAL_DEFAULT: PropName[] = ['crate'];
+const procParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('proc');
+const procFlag: string[] = procParam === null ? PROCEDURAL_DEFAULT : procParam.split(',').filter(Boolean);
 const proceduralCache = new Map<string, THREE.Object3D>();
 
 function proceduralSource(name: PropName, seed: number) {
