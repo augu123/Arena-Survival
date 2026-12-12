@@ -395,7 +395,7 @@ export function ArenaGeometry({ level, engineRef }: { level: LevelDef; engineRef
             <group key={index} position={[obstacle.x, 0, obstacle.z]} rotation={[0, (index * 1.37) % .5 - .25, 0]}>
               {/* Mix four cover looks so crates don't read as copy-pasted. */}
               {(() => {
-                const base = <Prop name="crate" size={[s, s, obstacle.halfZ * 2]} maxStretch={1.35} fallback={procedural} />;
+                const base = <Prop name="crate" seed={index} size={[s, s, obstacle.halfZ * 2]} maxStretch={1.35} fallback={procedural} />;
                 switch (index % 4) {
                   case 1: return <Prop name="barrel" size={[s * .85, s * 1.15, obstacle.halfZ * 2 * .85]} maxStretch={1} fallback={base} />;
                   case 2: return <Prop name="wood_crate" size={[s, s, obstacle.halfZ * 2]} maxStretch={1.1} fallback={base} />;

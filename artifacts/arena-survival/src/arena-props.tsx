@@ -3,6 +3,7 @@ import { useLoader, type ThreeElements } from '@react-three/fiber';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as THREE from 'three';
+import { createCrate } from './procedural/crate';
 
 /**
  * Arena props (crate, barrier, pillar, ...) generated in Tripo and compressed
@@ -53,12 +54,42 @@ type FitProps = {
   castShadow?: boolean;
 };
 
-function FittedModel({ url, size, orient, maxStretch = Infinity, align = 'bottom', castShadow = true, ...group }: FitProps & GroupProps & { url: string }) {
+function FittedModel({ url, ...props }: FitProps & GroupProps & { url: string }) {
   const gltf = useLoader(GLTFLoader, url, withMeshopt);
+  return <Fitted source={gltf.scene} {...props} />;
+}
 
+/**
+ * Props built in code instead of loaded from a GLB (see src/procedural/).
+ * Off by default: add ?proc=crate (comma-separated names, or ?proc=all) to
+ * the URL to swap them in, so a procedural version can be compared with the
+ * GLB before it replaces it.
+ */
+const PROCEDURAL: Partial<Record<PropName, (options: { seed: number }) => THREE.Object3D>> = {
+  crate: createCrate,
+};
+const PROCEDURAL_VARIANTS = 4;
+const procFlag = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('proc') ?? '').split(',').filter(Boolean);
+const proceduralCache = new Map<string, THREE.Object3D>();
+
+function proceduralSource(name: PropName, seed: number) {
+  const factory = PROCEDURAL[name];
+  if (!factory || !(procFlag.includes('all') || procFlag.includes(name))) return undefined;
+  // A few cached variants: instances share geometry, materials and textures.
+  const variant = ((Math.round(seed) % PROCEDURAL_VARIANTS) + PROCEDURAL_VARIANTS) % PROCEDURAL_VARIANTS;
+  const key = `${name}:${variant}`;
+  let source = proceduralCache.get(key);
+  if (!source) {
+    source = factory({ seed: variant + 1 });
+    proceduralCache.set(key, source);
+  }
+  return source;
+}
+
+function Fitted({ source, size, orient, maxStretch = Infinity, align = 'bottom', castShadow = true, ...group }: FitProps & GroupProps & { source: THREE.Object3D }) {
   // Clones share geometry, materials and textures with the cached original.
   const model = useMemo(() => {
-    const clone = gltf.scene.clone(true);
+    const clone = source.clone(true);
     if (orient) clone.rotation.set(...orient);
     clone.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -67,7 +98,7 @@ function FittedModel({ url, size, orient, maxStretch = Infinity, align = 'bottom
       }
     });
     return clone;
-  }, [gltf.scene, castShadow, orient?.[0], orient?.[1], orient?.[2]]);
+  }, [source, castShadow, orient?.[0], orient?.[1], orient?.[2]]);
 
   const bounds = useMemo(() => {
     model.updateMatrixWorld(true);
@@ -117,12 +148,23 @@ class PropBoundary extends Component<{ name: string; fallback: ReactNode; childr
  * `size`. Shows `fallback` while loading, if the file is missing, or if it
  * fails to load.
  */
-export function Prop({ name, fallback = null, overlay = null, ...props }: FitProps & GroupProps & {
+export function Prop({ name, fallback = null, overlay = null, seed = 0, ...props }: FitProps & GroupProps & {
   name: PropName;
+  /** Picks the variant of a procedural prop; ignored for GLB props. */
+  seed?: number;
   fallback?: ReactNode;
   /** Extra meshes shown only once the model is in (in the parent's space, not scaled). */
   overlay?: ReactNode;
 }) {
+  const procedural = proceduralSource(name, seed);
+  if (procedural) {
+    return (
+      <PropBoundary name={name} fallback={fallback}>
+        <Fitted source={procedural} {...props} />
+        {overlay}
+      </PropBoundary>
+    );
+  }
   const url = propUrl(name);
   if (!url) return <>{fallback}</>;
   return (
